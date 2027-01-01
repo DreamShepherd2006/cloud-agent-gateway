@@ -243,7 +243,10 @@ class HFStagingPlatform(PlatformProtocol):
 
     @property
     def public_paths(self) -> list[str]:
-        return ["/login", "/auth/callback", "/health", "/logout", "/webui/bootstrap"]
+        # 注意：`/webui/bootstrap` 不在白名单里——它会签发 `nbwt_` token，
+        # 必须要求已登录会话（匿名访问会被重定向到 /login）。遗留的放行会
+        # 让将来新增的 /webui/* 路由默认对外可见（fail-open）。
+        return ["/login", "/auth/callback", "/health", "/logout"]
 
     # 匿名可访问但**自带鉴权**的 /api/squad 端点（default-deny 的显式白名单）。
     # 这些 handler 自己校验 X-Squad-Token（缺失/不匹配即 401），调用方是
