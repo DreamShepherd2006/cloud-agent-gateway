@@ -23,6 +23,7 @@ from fastapi.responses import RedirectResponse, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from cloud_agent_gateway.platforms.base import CloudPlatformProtocol as PlatformProtocol
+from cloud_agent_gateway.session_secret import resolve_session_secret
 from cloud_agent_gateway.platforms._credentials import read_oauth_json
 
 logger = logging.getLogger("gatekeeper.modelscope")
@@ -411,9 +412,7 @@ class ModelScopePlatform(PlatformProtocol):
     @property
     def session_kwargs(self) -> dict:
         return {
-            "secret_key": os.environ.get(
-                "SESSION_SECRET", "nanobot_modelscope_secret_k8s"
-            ),
+            "secret_key": resolve_session_secret(),
             "https_only": True,
             "same_site": "none",
         }

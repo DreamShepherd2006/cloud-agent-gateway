@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from cloud_agent_gateway.platforms.base import CloudPlatformProtocol
+from cloud_agent_gateway.session_secret import resolve_session_secret
 
 
 class HFDirectPlatform(CloudPlatformProtocol):
@@ -67,7 +68,7 @@ class HFDirectPlatform(CloudPlatformProtocol):
 
     @property
     def session_kwargs(self) -> dict:
-        return {"secret_key": "hf-direct-fallback", "max_age": 86400}
+        return {"secret_key": resolve_session_secret(), "max_age": 86400}
 
     # ── Squad Legion: User Management ──
 

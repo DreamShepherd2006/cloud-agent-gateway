@@ -47,6 +47,7 @@ if _cloud_dir not in sys.path:
 
 from cloud_agent_gateway.platforms import platform as _platform
 from cloud_agent_gateway.platforms._credentials import read_oauth_json
+from cloud_agent_gateway.session_secret import resolve_session_secret
 from cloud_agent_gateway.channel_binding import bind_status, discover
 from cloud_agent_gateway.package_source import get_package_source, build_source_link
 from cloud_agent_gateway import file_manager
@@ -65,7 +66,7 @@ NANOBOT_WS_PORT = int(os.environ.get("NANOBOT_WS_PORT", "7870"))
 NANOBOT_GW_PORT = int(os.environ.get("NANOBOT_GW_PORT", "17860"))
 UPSTREAM = f"http://127.0.0.1:{NANOBOT_WS_PORT}"
 SESSION_TTL = int(os.environ.get("OAUTH_SESSION_TTL", "86400"))
-SECRET = os.environ.get("SESSION_SECRET", secrets.token_urlsafe(32))
+SECRET = resolve_session_secret()
 
 PLATFORM = _platform
 LOGIN_PATH = getattr(PLATFORM, "login_route_path", "/login")
