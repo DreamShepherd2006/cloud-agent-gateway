@@ -53,7 +53,6 @@ class PlatformSpec:
     detect_empty_url_is_match: bool = False
 
     priority: int = 50
-    is_fallback: bool = False
 
     @property
     def label(self) -> str:
@@ -68,9 +67,6 @@ class PlatformSpec:
         2) Engine filter
         3) Squad filter
         """
-        if self.is_fallback:
-            return False
-
         # 0) Explicit override
         _deploy = os.environ.get("DEPLOY_PLATFORM", "")
         if _deploy:

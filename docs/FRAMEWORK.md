@@ -42,8 +42,8 @@ PlatformSpec (注册表)                    ├─ hf_spaces.py  (平台=hf, 引
   platform × engine × squad              ├─ hf_staging.py (平台=hf, 引擎=nanobot, squad=true)
   + matches() 多层过滤                   ├─ modelscope.py (平台=ms, 引擎=nanobot, squad=false)
                                          ├─ modelscope_squad.py (平台=ms, 引擎=nanobot, squad=true)
-platform_setup.py (CLI: python3 -m)      └─ hf_direct.py  (平台=hf, 引擎=—,      squad=true)
-  三维匹配 → 加载唯一匹配项
+platform_setup.py (CLI: python3 -m)
+  三维匹配 → 加载唯一匹配项；无匹配 ⇒ fail-closed 退出（无 fallback 平台）
 
 加新平台 → 一个文件 + 一行注册，框架零改动
 ```
