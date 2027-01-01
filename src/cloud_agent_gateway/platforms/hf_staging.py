@@ -244,22 +244,33 @@ class HFStagingPlatform(PlatformProtocol):
     def public_paths(self) -> list[str]:
         return ["/login", "/auth/callback", "/health", "/logout", "/webui/bootstrap"]
 
+    # 匿名可访问但**自带鉴权**的 /api/squad 端点（default-deny 的显式白名单）。
+    # 这些 handler 自己校验 X-Squad-Token（缺失/不匹配即 401），调用方是
+    # 跨空间 relay（squad_bridge_cross）或本地 push_tasks，没有浏览器会话。
+    # 其余 /api/squad/*（sessions 等）一律走 session 登录检查。
+    SQUAD_TOKEN_AUTH_PATHS: tuple[str, ...] = (
+        "/api/squad/relay",
+        "/api/squad/tasks",
+    )
+
     def create_auth_middleware(self) -> BaseHTTPMiddleware:
         platform = self  # capture for closure
 
         class ForceAuthMiddleware(BaseHTTPMiddleware):
             async def dispatch(self, request: Request, call_next):
                 path = request.url.path
-                if path.startswith("/api/squad"):
-                    return await call_next(request)
-                is_public = (
-                    any(path == p for p in platform.public_paths)
-                    or path.startswith("/assets")
-                    or path.startswith("/brand")
-                )
-                if not is_public and not request.session.get("user"):
-                    login_url = str(request.url_for("login")).replace("http://", "https://")
-                    return RedirectResponse(url=login_url)
+                if not request.session.get("user"):
+                    # default-deny：不再整段放行 /api/squad 前缀，
+                    # 只放行显式列举的 public_paths 与自带 token 鉴权的端点。
+                    is_public = (
+                        any(path == p for p in platform.public_paths)
+                        or path in platform.SQUAD_TOKEN_AUTH_PATHS
+                        or path.startswith("/assets")
+                        or path.startswith("/brand")
+                    )
+                    if not is_public:
+                        login_url = str(request.url_for("login")).replace("http://", "https://")
+                        return RedirectResponse(url=login_url)
                 return await call_next(request)
 
         return ForceAuthMiddleware
