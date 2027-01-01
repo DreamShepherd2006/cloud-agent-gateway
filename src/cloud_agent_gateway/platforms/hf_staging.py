@@ -26,6 +26,7 @@ from authlib.integrations.starlette_client import OAuth
 
 from cloud_agent_gateway.platforms.base import CloudPlatformProtocol as PlatformProtocol
 from cloud_agent_gateway.platforms._credentials import read_oauth_json
+from cloud_agent_gateway.session_secret import resolve_session_secret
 
 # ── Local logging (mirrors gatekeeper for now — will deduplicate later) ──
 def _log(msg: str) -> None:
@@ -384,7 +385,7 @@ class HFStagingPlatform(PlatformProtocol):
     @property
     def session_kwargs(self) -> dict:
         return {
-            "secret_key": os.environ.get("SESSION_SECRET", "nanobot_commander_secret_123"),
+            "secret_key": resolve_session_secret(),
             "https_only": True,
             "same_site": "none",
         }

@@ -23,6 +23,7 @@ from authlib.integrations.starlette_client import OAuth
 
 from cloud_agent_gateway.platforms.base import CloudPlatformProtocol
 from cloud_agent_gateway.platforms._credentials import read_oauth_json
+from cloud_agent_gateway.session_secret import resolve_session_secret
 
 logger = logging.getLogger("cloud.modelscope")
 
@@ -538,9 +539,7 @@ class ModelScopePlatform(ModelScopeDatasetSyncMixin, CloudPlatformProtocol):
     @property
     def session_kwargs(self) -> dict:
         return {
-            "secret_key": os.environ.get(
-                "SESSION_SECRET", "nanobot_modelscope_secret_k8s"
-            ),
+            "secret_key": resolve_session_secret(),
             "https_only": True,
             "same_site": "none",
         }
