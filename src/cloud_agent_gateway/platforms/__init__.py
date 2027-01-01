@@ -5,9 +5,12 @@ Follows the data-driven registry pattern from ``nanobot.providers.registry``
 (ProviderSpec + PROVIDERS tuple) and the auto-discovery pattern from
 ``nanobot.channels.registry`` (pkgutil.iter_modules).
 
-At import time the registry evaluates ``PlatformSpec.matches()`` for every
-entry in priority order; the first match wins.  The winning platform
-implementation is lazy-imported only after detection succeeds.
+Detection is evaluated on first access of ``platform`` (PEP 562 module
+``__getattr__``); importing a submodule such as
+``cloud_agent_gateway.platforms.hf_staging`` has no side effects.
+The winning platform implementation is lazy-imported only after detection
+succeeds.  No match ⇒ fail-closed (diagnostics to stderr + ``SystemExit(1)``);
+there is no fallback platform.
 
 Usage::
 
@@ -17,6 +20,7 @@ Usage::
 
 from __future__ import annotations
 
+import os
 import sys
 from importlib import import_module
 
@@ -64,14 +68,6 @@ PLATFORM_SPECS: tuple[PlatformSpec, ...] = (
     ),
 )
 
-FALLBACK = PlatformSpec(
-    name="hf-direct",
-    display_name="HF Direct",
-    module=".hf_direct",
-    priority=99,
-    is_fallback=True,
-)
-
 platform: CloudPlatformProtocol
 
 
@@ -79,7 +75,13 @@ platform: CloudPlatformProtocol
 
 
 def _detect() -> CloudPlatformProtocol:
-    """Evaluate specs in priority order; first match wins; fallback otherwise."""
+    """Evaluate specs in priority order; first match wins.
+
+    Fail-closed: no match raises ``SystemExit(1)`` with diagnostics.  There is
+    deliberately no catch-all fallback platform — a silent fallback would run
+    an unauthenticated platform whenever detection breaks (env var renamed,
+    new host, ...).  Use ``DEPLOY_PLATFORM=<name>`` to be explicit.
+    """
     ordered = sorted(PLATFORM_SPECS, key=lambda s: s.priority)
 
     for spec in ordered:
@@ -87,8 +89,38 @@ def _detect() -> CloudPlatformProtocol:
             _log(spec.name)
             return _load_platform(spec)
 
-    _log(FALLBACK.name)
-    return _load_platform(FALLBACK)
+    _fail_no_platform(ordered)
+
+
+def _fail_no_platform(ordered: list[PlatformSpec]) -> "NoReturn":
+    """Print diagnostics and exit — see ``_detect()``."""
+    lines = ["[PLATFORM] ERROR: no platform matched — refusing to fall back"]
+    forced = os.environ.get("DEPLOY_PLATFORM", "").strip()
+    if forced:
+        lines.append(
+            f"[PLATFORM]   DEPLOY_PLATFORM='{forced}' does not match any registered spec"
+        )
+    lines.append("[PLATFORM]   registered platforms:")
+    for spec in ordered:
+        rules = []
+        if spec.detect_env:
+            if spec.detect_env_value:
+                rules.append(f"{spec.detect_env}={spec.detect_env_value!r}")
+            else:
+                rules.append(spec.detect_env)
+        if spec.detect_env_alt:
+            rules.append(spec.detect_env_alt)
+        if spec.detect_url_contains:
+            rules.append(f"{spec.detect_url_env}~{spec.detect_url_contains!r}")
+        lines.append(
+            f"[PLATFORM]     - {spec.name}: " + (", ".join(rules) or "(any env)")
+        )
+    lines.append(
+        "[PLATFORM]   fix: run on a supported platform, or set DEPLOY_PLATFORM=<name>."
+    )
+    sys.stderr.write("\n".join(lines) + "\n")
+    sys.stderr.flush()
+    raise SystemExit(1)
 
 
 def _load_platform(spec: PlatformSpec) -> CloudPlatformProtocol:
@@ -116,4 +148,10 @@ def _log(name: str) -> None:
     sys.stderr.flush()
 
 
-platform = _detect()
+def __getattr__(name: str):
+    """Resolve ``platform`` lazily (PEP 562) — see module docstring."""
+    if name == "platform":
+        proto = _detect()
+        globals()["platform"] = proto
+        return proto
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
