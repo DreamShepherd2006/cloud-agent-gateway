@@ -287,46 +287,40 @@ class ModelScopePlatform(PlatformProtocol):
             "/health",
             "/api/squad/auth/login",
             "/api/squad/auth/callback",
-            "/api/squad/relay",
-            "/api/squad/tasks",
-            "/api/squad/sessions",
+            # 登录卡片页：handle_index 对未登录访客渲染卡片（无任何数据），
+            # 用户拍板 2027-01-02 方案 A —— 保留卡片、不做 307。
+            "/",
         ]
 
-    def _guess_username(self, request: Request) -> str:
-        """Extract ModelScope-authenticated username from request context."""
-        user = request.session.get("user", {})
-        if isinstance(user, dict) and user.get("username"):
-            return user["username"]
-        forwarded = request.headers.get("x-forwarded-user", "")
-        if forwarded:
-            return forwarded
-        return "guest"
+    # 匿名可访问但**自带鉴权**的 /api/squad 端点（default-deny 的显式白名单，
+    # 与 hf_staging.SQUAD_TOKEN_AUTH_PATHS 同构）。这些 handler 自己校验
+    # X-Squad-Token（缺失/不匹配即 401），调用方是跨空间 relay / push_tasks，
+    # 没有浏览器会话；其余 /api/squad/*（sessions 等）一律走 session 登录检查。
+    SQUAD_TOKEN_AUTH_PATHS: tuple[str, ...] = (
+        "/api/squad/relay",
+        "/api/squad/tasks",
+    )
 
     def create_auth_middleware(self) -> BaseHTTPMiddleware:
-        """Lightweight auth for ModelScope.
+        """Default-deny auth for ModelScope (mirrors hf_staging).
 
-        ModelScope platform does NOT inject OAuth at proxy level;
-        the gatekeeper handles login page injection at the root route.
-        This middleware only ensures a session user is set (guest fallback).
+        ModelScope platform does NOT inject OAuth at proxy level; unauthenticated
+        requests to anything not explicitly whitelisted get 307 → login.  `/` is
+        whitelisted so the login card (rendered by gatekeeper's index handler
+        for anonymous visitors) stays visible.
         """
         platform = self  # capture for closure
 
         class _ModelScopeAuthMiddleware(BaseHTTPMiddleware):
             async def dispatch(self, request: Request, call_next):
                 path = request.url.path
-
-                # Public paths + /api/squad/* bypass namespace
-                for prefix in platform.public_paths:
-                    if path == prefix or path.startswith(prefix.rstrip("/") + "/"):
-                        return await call_next(request)
-                if path.startswith("/api/squad/"):
-                    return await call_next(request)
-
-                # Ensure session user exists
                 if not request.session.get("user"):
-                    username = platform._guess_username(request)
-                    request.session["user"] = {"username": username, "name": username}
-
+                    is_public = (
+                        any(path == p for p in platform.public_paths)
+                        or path in platform.SQUAD_TOKEN_AUTH_PATHS
+                    )
+                    if not is_public:
+                        return RedirectResponse(url=platform.login_route_path)
                 return await call_next(request)
 
         return _ModelScopeAuthMiddleware
